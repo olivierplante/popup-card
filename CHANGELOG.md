@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.4.3
+
+**Popups update live.** Cards inside an open popup now keep up with Home Assistant state changes. Some container cards only take state at creation and never forward it to their children, so chips and labels stayed frozen until the next refresh; the popup now feeds state to every card inside it on its own tick.
+
+## 1.4.2
+
+**Popups reflect state changes almost immediately.** The loop that pushes fresh Home Assistant state into an open popup now runs every 250 ms instead of every second, so cards inside the popup (a chip that flips to "Confirm?", a battery percentage) react right after the change instead of up to a second later. The resource version bumps with this release so clients re-fetch the module instead of keeping a cached copy.
+
 ## 1.4.1
 
 **Sliders in popups keep working.** Dragging a slider or a switch inside a popup no longer pulls the popup down or interrupts the control. A swipe now has to be clearly downward to dismiss, and it never starts on a slider or a switch, so side-scrolling content keeps its own gestures too.
