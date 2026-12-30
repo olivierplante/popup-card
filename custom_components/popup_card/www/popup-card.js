@@ -83,7 +83,26 @@ async function createCard(config, { fillsHeight = false } = {}) {
   const card = await helpers.createCardElement(config);
   if (fillsHeight) card.layout = "panel";
   card.hass = getHass();
+  feedHass(card, getHass());
   return card;
+}
+
+/**
+ * Feed hass to every descendant that declares it. Core containers store a
+ * hass assignment without forwarding it to their children, so a fresh root
+ * identity never reaches the leaf cards on its own; the walk assigns
+ * wherever the declaration exists, in light or shadow DOM.
+ */
+function feedHass(card, hass) {
+  const visit = (el, depth) => {
+    if (!el || depth > 8) return;
+    if ("hass" in el && el.hass !== hass) el.hass = hass;
+    const kids = [];
+    if (el.children) for (const kid of el.children) kids.push(kid);
+    if (el.shadowRoot) for (const kid of el.shadowRoot.children) kids.push(kid);
+    for (const kid of kids) visit(kid, depth + 1);
+  };
+  visit(card, 0);
 }
 
 // ─── Config parsing ────────────────────────────────────────────────────
@@ -875,8 +894,8 @@ export async function show(rawConfig) {
     // Keep hass updated on the card
     const hassInterval = setInterval(() => {
       const hass = getHass();
-      if (hass && card.hass !== hass) card.hass = hass;
-    }, 1000);
+      if (hass) feedHass(card, hass);
+    }, 250);
     overlay._hassInterval = hassInterval;
   } catch (err) {
     const label =
