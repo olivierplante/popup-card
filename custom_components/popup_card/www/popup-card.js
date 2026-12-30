@@ -687,6 +687,87 @@ let isDragging = false;
 let gestureAxis = null;
 let scopeCounter = 0;
 
+// ─── Test-build diagnostics ────────────────────────────────────────────
+//
+// The live-update failure could only be observed on the production page, so
+// test builds (?v=*-test) draw one counter line inside the dialog that
+// localizes the break: instance/event counts expose a duplicated module
+// load, ticks prove the interval runs, root changes prove the hass source
+// moves, pushes prove the open card is being fed.
+const moduleLoadCount = (window.__popupCardLoads =
+  (window.__popupCardLoads || 0) + 1);
+let llCustomEventCount = 0;
+let showCount = 0;
+
+function debugEnabled() {
+  return (
+    window.__POPUP_CARD_DEBUG === true ||
+    /-test/.test(typeof import.meta !== "undefined" ? import.meta.url : "")
+  );
+}
+
+function createDebugLine(overlayEl) {
+  const lineEl = document.createElement("div");
+  lineEl.className = "popup-card-debug";
+  lineEl.style.cssText =
+    "font:11px/1.4 monospace;opacity:.65;padding:2px 10px 6px;text-align:right";
+  overlayEl.querySelector(".popup-card-dialog").appendChild(lineEl);
+  return {
+    el: lineEl,
+    ticks: 0,
+    rootChanges: 0,
+    pushes: 0,
+    lastRootAt: 0,
+    lastPushAt: 0,
+  };
+}
+
+function renderDebugLine(state, mountRoot, probe) {
+  const ago = (ts) =>
+    ts ? Math.max(0, Math.round((Date.now() - ts) / 1000)) + "s" : "-";
+  const dialogCount = mountRoot
+    ? mountRoot.querySelectorAll("dialog.popup-card-overlay").length
+    : "?";
+  state.el.textContent =
+    `dbg inst=${moduleLoadCount} ev=${llCustomEventCount} show=${showCount} ` +
+    `tick=${state.ticks} root=${state.rootChanges}(${ago(state.lastRootAt)}) ` +
+    `push=${state.pushes}(${ago(state.lastPushAt)}) dlg=${dialogCount}`;
+  if (probe) {
+    state.el.textContent +=
+      ` tag=${state.tagName} set=${probe.set ? 1 : 0} ` +
+      `leaf=${probe.fresh}/${probe.leaves} conf=${probe.confirm}`;
+  }
+}
+
+/**
+ * Where does the pushed hass stop? The counter line proves the assignment
+ * happens; only a readback of the chain proves it arrives. Walks light and
+ * shadow DOM from the open card to every button-card and reports how many
+ * hold the pushed identity and how many render the confirm label.
+ */
+function probeCard(card, hass) {
+  let leaves = 0;
+  let fresh = 0;
+  let confirm = 0;
+  const visit = (el, depth) => {
+    if (!el || depth > 8) return;
+    if (el.tagName === "BUTTON-CARD") {
+      leaves += 1;
+      if (el.hass === hass) fresh += 1;
+      const text =
+        (el.shadowRoot ? el.shadowRoot.textContent : "") +
+        (el.textContent || "");
+      if (text.includes("Confirm?")) confirm += 1;
+    }
+    const kids = [];
+    if (el.children) for (const kid of el.children) kids.push(kid);
+    if (el.shadowRoot) for (const kid of el.shadowRoot.children) kids.push(kid);
+    for (const kid of kids) visit(kid, depth + 1);
+  };
+  visit(card, 0);
+  return { set: card.hass === hass, leaves, fresh, confirm };
+}
+
 function injectStyles(styleHost) {
   if (styleHost.querySelector("#popup-card-styles")) return;
   const style = document.createElement("style");
@@ -872,11 +953,35 @@ export async function show(rawConfig) {
     });
     contentEl.appendChild(card);
 
+    showCount += 1;
+    const debugState = debugEnabled()
+      ? createDebugLine(overlay)
+      : null;
+    if (debugState) {
+      debugState.tagName = card.tagName.toLowerCase();
+      renderDebugLine(debugState, mountRoot, probeCard(card, getHass()));
+    }
+    let lastRootHass = getHass();
+
     // Keep hass updated on the card
     const hassInterval = setInterval(() => {
       const hass = getHass();
-      if (hass && card.hass !== hass) card.hass = hass;
-    }, 1000);
+      const changed = Boolean(hass) && card.hass !== hass;
+      if (changed) card.hass = hass;
+      if (debugState) {
+        debugState.ticks += 1;
+        if (hass && hass !== lastRootHass) {
+          lastRootHass = hass;
+          debugState.rootChanges += 1;
+          debugState.lastRootAt = Date.now();
+        }
+        if (changed) {
+          debugState.pushes += 1;
+          debugState.lastPushAt = Date.now();
+        }
+        renderDebugLine(debugState, mountRoot, probeCard(card, hass));
+      }
+    }, 250);
     overlay._hassInterval = hassInterval;
   } catch (err) {
     const label =
@@ -1208,6 +1313,7 @@ export function initPopupCard() {
   document.body.addEventListener("ll-custom", (e) => {
     const config = e.detail?.popup_card;
     if (!config) return;
+    llCustomEventCount += 1;
     show(config);
   });
 
