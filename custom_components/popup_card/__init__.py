@@ -1,4 +1,5 @@
 """Popup Card - lightweight popup overlay for HA Lovelace dashboards."""
+import json
 import logging
 import pathlib
 
@@ -13,7 +14,9 @@ _LOGGER = logging.getLogger(__name__)
 DOMAIN = "popup_card"
 RESOURCE_URL = "/popup_card/popup-card.js"
 JS_FILE = pathlib.Path(__file__).parent / "www" / "popup-card.js"
-VERSION = "1.4.1"
+VERSION = json.loads(
+    (pathlib.Path(__file__).parent / "manifest.json").read_text()
+)["version"]
 VERSIONED_URL = f"{RESOURCE_URL}?v={VERSION}"
 
 CONFIG_SCHEMA = cv.empty_config_schema(DOMAIN)
