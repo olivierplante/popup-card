@@ -83,7 +83,56 @@ async function createCard(config, { fillsHeight = false } = {}) {
   const card = await helpers.createCardElement(config);
   if (fillsHeight) card.layout = "panel";
   card.hass = getHass();
+  feedHass(card, getHass());
   return card;
+}
+
+/**
+ * Feed hass to every descendant that declares it. Core containers store a
+ * hass assignment without forwarding it to their children, so a fresh root
+ * identity never reaches the leaf cards on its own; the walk assigns
+ * wherever the declaration exists, in light or shadow DOM.
+ *
+ * Some cards (button-card among them) declare hass write-only: reading it
+ * back stays undefined, so assigning the live object again never looks like
+ * a change and the card freezes on whatever it rendered at setup. Those get
+ * a fresh snapshot of states instead; the card's own change detection
+ * compares state objects and re-renders exactly when one it read was
+ * replaced, and stays quiet while nothing moved.
+ */
+function hassGetterOn(el) {
+  let proto = el;
+  while (proto) {
+    const desc = Object.getOwnPropertyDescriptor(proto, "hass");
+    if (desc) return typeof desc.get === "function";
+    proto = Object.getPrototypeOf(proto);
+  }
+  return false;
+}
+
+function feedHass(card, hass) {
+  const visit = (el, depth) => {
+    if (!el || depth > 8) return;
+    if ("hass" in el) {
+      if (
+        el.hass === undefined &&
+        !hassGetterOn(el) &&
+        hass &&
+        hass.states
+      ) {
+        el.hass = Object.assign({}, hass, {
+          states: Object.assign({}, hass.states),
+        });
+      } else if (el.hass !== hass) {
+        el.hass = hass;
+      }
+    }
+    const kids = [];
+    if (el.children) for (const kid of el.children) kids.push(kid);
+    if (el.shadowRoot) for (const kid of el.shadowRoot.children) kids.push(kid);
+    for (const kid of kids) visit(kid, depth + 1);
+  };
+  visit(card, 0);
 }
 
 // ─── Config parsing ────────────────────────────────────────────────────
@@ -875,8 +924,8 @@ export async function show(rawConfig) {
     // Keep hass updated on the card
     const hassInterval = setInterval(() => {
       const hass = getHass();
-      if (hass && card.hass !== hass) card.hass = hass;
-    }, 1000);
+      if (hass) feedHass(card, hass);
+    }, 250);
     overlay._hassInterval = hassInterval;
   } catch (err) {
     const label =

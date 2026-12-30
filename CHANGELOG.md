@@ -1,5 +1,25 @@
 # Changelog
 
+## 1.4.6
+
+**The release version now drives the resource URL.** The integration kept a second copy of the version for the cached `?v=` resource URL and it drifted out of sync: 1.4.5 shipped with the old URL, so browsers kept their cached copy and never received the live-update fix. The version is now read from the manifest, so every release re-keys the URL and clients re-fetch.
+
+## 1.4.5
+
+**Popups stay live on the cards that only accept state.** Cards with a write-only hass setter (button-card among them) never saw the live state object mutate, so a reset chip stayed on "Reset" and a wear percentage stayed frozen until the next refresh. The popup now hands those cards a fresh snapshot of states on each tick; they re-render exactly when one of the states they read was replaced, and stay quiet otherwise.
+
+## 1.4.4
+
+**Diagnostics gone.** The counter line used to localize the live-update break is removed now that the fix is verified, and test builds and normal builds share the same bundle again.
+
+## 1.4.3
+
+**Popups update live.** Cards inside an open popup now keep up with Home Assistant state changes. Some container cards only take state at creation and never forward it to their children, so chips and labels stayed frozen until the next refresh; the popup now feeds state to every card inside it on its own tick.
+
+## 1.4.2
+
+**Popups reflect state changes almost immediately.** The loop that pushes fresh Home Assistant state into an open popup now runs every 250 ms instead of every second, so cards inside the popup (a chip that flips to "Confirm?", a battery percentage) react right after the change instead of up to a second later. The resource version bumps with this release so clients re-fetch the module instead of keeping a cached copy.
+
 ## 1.4.1
 
 **Sliders in popups keep working.** Dragging a slider or a switch inside a popup no longer pulls the popup down or interrupts the control. A swipe now has to be clearly downward to dismiss, and it never starts on a slider or a switch, so side-scrolling content keeps its own gestures too.
