@@ -296,4 +296,31 @@ describe("initPopupCard", () => {
     await Promise.resolve();
     expect(document.querySelector(".popup-card-overlay")).toBeNull();
   });
+
+  it("test_ll_custom_prefers_the_source_card_raw_config", async () => {
+    initPopupCard();
+    // button-card evaluates every [[[ ]]] template in a fire-dom-event
+    // payload before dispatching ll-custom, so the detail carries frozen
+    // strings; the source card still holds the raw config.
+    const src = document.createElement("div");
+    src._config = {
+      tap_action: {
+        popup_card: { title: "Raw", content: { type: "markdown" } },
+      },
+    };
+    document.body.appendChild(src);
+    src.dispatchEvent(
+      new CustomEvent("ll-custom", {
+        bubbles: true,
+        composed: true,
+        detail: {
+          popup_card: { title: "Evaluated", content: { type: "markdown" } },
+        },
+      }),
+    );
+    await vi.waitFor(() =>
+      expect(document.querySelector(".popup-card-overlay")).not.toBeNull(),
+    );
+    expect(document.querySelector(".popup-card-title").textContent).toBe("Raw");
+  });
 });
